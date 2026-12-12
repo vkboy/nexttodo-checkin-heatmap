@@ -4,7 +4,22 @@
     <meta charset="utf-8" />
   </head>
   <body>
-    <main id="list"></main>
+    <main>
+      <div class="head">
+        <h1 id="title"></h1>
+        <nt-segmented id="mode" value="split"></nt-segmented>
+        <nt-button id="edit" variant="text"></nt-button>
+      </div>
+      <div id="filters" class="chips"></div>
+      <div id="today" class="group"></div>
+      <div id="heat"></div>
+      <div id="detail" class="group" hidden></div>
+      <div id="creator">
+        <input id="name" maxlength="20" enterkeyhint="done" />
+        <div id="newColor" class="swatches"></div>
+        <nt-button id="submit"></nt-button>
+      </div>
+    </main>
     <script type="module" src="./src/main.ts"></script>
   </body>
 </html>
