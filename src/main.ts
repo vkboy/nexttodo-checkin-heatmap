@@ -1,33 +1,34 @@
 import type { NtError } from "@nexttodo/plugin";
 import "./style.css";
-import { day, drawAtMidnight, monday, parse, plus, today } from "./date";
-import { EDIT_DAYS, level, scoresFor, streakAt } from "./intensity";
-import { PALETTE, type Item, addItem, colorVar, doneOf, read, removeItem, saveView, live, selectedItems, state, tidy, toggle, updateItem } from "./store";
+import { day, drawAtMidnight, parse, plus, today } from "./date";
+import { level, scoresFor, streakAt } from "./intensity";
+import { addMonths, isThisMonth, monthDays, monthLabel, monthOf, monthStats, monthWeeks } from "./month";
+import { PALETTE, type Item, addItem, colorVar, doneOf, live, read, removeItem, tidy, toggle, updateItem } from "./store";
 
 const TEXT = {
   zh: {
-    title: "打卡", edit: "编辑", done: "完成", add: "添加", name: "新项目，如“读书”",
-    split: "分项", merged: "合并", all: "全部",
-    streak: (n: number) => `已连续 ${n} 天`, notYet: "今天还没打卡",
-    empty: "还没有打卡项目", emptySub: "在下方添加一个项目", noneShown: "没有选中要显示的项目",
-    remove: "删除", removeAsk: (n: string) => `删除“${n}”？7 天内可在插件设置里恢复`,
+    thisMonth: "本月", jump: "回到本月", add: "新建打卡项", name: "新项目，如“读书”",
+    removeItem: "删除项目", rename: "重命名", cancel: "取消", removeAsk: (n: string) => `删除“${n}”？7 天内可在插件设置里恢复`,
+    color: "颜色", customColor: "自定义颜色", sparse: "少", dense: "多",
+    monthDone: (n: number) => `已打卡 ${n} 天`, rate: (m: number, p: number) => `${m}月打卡完成率 ${p}%`,
+    checkedOn: "已打卡", streakOf: (n: number) => `连续 ${n} 天`, notOn: "未打卡",
+    undo: "取消打卡", checkIn: "打卡", done: "完成",
+    empty: "还没有打卡项目", emptySub: "新建一个，开始记录",
     badName: "名字须为 1 到 20 个字", dup: "已有同名项目",
-    less: "少", more: "多", checked: "已打卡", unchecked: "未打卡", notCreated: "项目尚未创建",
-    checkIn: "补打卡", undo: "取消打卡", readOnly: `只能修改近 ${EDIT_DAYS} 天`, future: "还没到这一天",
-    level: (n: number) => `强度 ${n}/4`,
-    tooFast: "操作太快了，请稍后再试", failed: "保存失败", color: "颜色",
+    tooFast: "操作太快了，请稍后再试", failed: "保存失败",
+    items: "切换项目", week: ["一", "二", "三", "四", "五", "六", "日"],
   },
   en: {
-    title: "Check-in", edit: "Edit", done: "Done", add: "Add", name: "A new item, such as “Read”",
-    split: "Separate", merged: "Combined", all: "All",
-    streak: (n: number) => (n === 1 ? "1 day in a row" : `${n} days in a row`), notYet: "Not checked in today",
-    empty: "No items yet", emptySub: "Add one below", noneShown: "No items selected to show",
-    remove: "Delete", removeAsk: (n: string) => `Delete “${n}”? It can be restored in the plugin's settings for 7 days`,
+    thisMonth: "This month", jump: "Back to this month", add: "New item", name: "A new item, such as “Read”",
+    removeItem: "Delete item", rename: "Rename", cancel: "Cancel", removeAsk: (n: string) => `Delete “${n}”? It can be restored in settings for 7 days`,
+    color: "Color", customColor: "Custom color", sparse: "Less", dense: "More",
+    monthDone: (n: number) => `${n} day${n === 1 ? "" : "s"} checked in`, rate: (_m: number, p: number) => `Completion ${p}%`,
+    checkedOn: "Checked in", streakOf: (n: number) => `${n} day${n === 1 ? "" : "s"} in a row`, notOn: "Not checked in",
+    undo: "Undo check-in", checkIn: "Check in", done: "Done",
+    empty: "No items yet", emptySub: "Create one to start",
     badName: "A name takes 1 to 20 characters", dup: "An item of that name exists",
-    less: "Less", more: "More", checked: "Checked in", unchecked: "Not checked in", notCreated: "Not created yet",
-    checkIn: "Check in", undo: "Take back", readOnly: `Only the last ${EDIT_DAYS} days can be changed`, future: "Not yet",
-    level: (n: number) => `Level ${n}/4`,
-    tooFast: "Too fast, try again shortly", failed: "Couldn't save", color: "Color",
+    tooFast: "Too fast, try again shortly", failed: "Couldn't save",
+    items: "Switch item", week: ["M", "T", "W", "T", "F", "S", "S"],
   },
 };
 const say = () => TEXT[nt.context.language] ?? TEXT.zh;
@@ -41,11 +42,13 @@ const el = (tag: string, cls = "", text = "") => {
 };
 const prev = (d: string) => day(plus(parse(d), -1));
 const created = (i: Item) => day(new Date(i.createdAt));
+const zh = () => nt.context.language === "zh";
 
-let editing = false;
-let newColor = PALETTE[0];
+let shown = monthOf(new Date());
+let active: string | null = null;
 let picked: string | null = null;
-const scrolls = new Map<string, number>();
+let mode: "view" | "add" | "rename" = "view";
+let open = false;
 
 function oops(e: unknown) {
   const t = say();
@@ -54,6 +57,12 @@ function oops(e: unknown) {
 }
 const run = (p: Promise<unknown>) => p.then(draw, oops);
 
+function current() {
+  const items = live();
+  if (!items.length) return undefined;
+  return items.find((i) => i.id === active) ?? items[0];
+}
+
 async function load() {
   await read();
   await draw();
@@ -61,283 +70,394 @@ async function load() {
 
 async function draw() {
   const t = say();
-  $("#title").textContent = t.title;
-  const edit = $("#edit");
-  edit.textContent = editing ? t.done : t.edit;
-  edit.hidden = !live().length;
-  const mode = $("#mode");
-  mode.replaceChildren(new Option(t.split, "split"), new Option(t.merged, "merged"));
-  mode.setAttribute("value", state.view.mode);
-  mode.hidden = live().length < 2;
-  drawAtMidnight(draw);
-  drawAdd();
+  drawAtMidnight(() => void draw());
+  const month = $("#month");
+  month.textContent = monthLabel(shown, zh());
+  // While looking at another month the label doubles as a way back to today's.
+  const away = !isThisMonth(shown);
+  month.classList.toggle("back", away);
+  month.setAttribute("aria-disabled", String(!away));
+  month.setAttribute("aria-label", away ? `${month.textContent} · ${t.jump}` : String(month.textContent));
+  $("#back").setAttribute("aria-label", monthLabel(addMonths(shown, -1), zh()));
+  $("#fwd").setAttribute("aria-label", monthLabel(addMonths(shown, 1), zh()));
+  $("#fwd").toggleAttribute("disabled", shown >= monthOf(new Date()));
+  $("#weekdays").replaceChildren(...t.week.map((n) => el("span", "wd", n)));
 
-  if (!live().length) {
-    const empty = el("nt-empty", "", t.empty);
-    empty.setAttribute("icon", "target");
-    const sub = el("span", "", t.emptySub);
-    sub.slot = "sub";
-    empty.append(sub);
-    $("#today").replaceChildren(empty);
-    $("#filters").replaceChildren();
-    $("#heat").replaceChildren();
-    $("#detail").hidden = true;
+  const items = live();
+  const item = current();
+  const card = $(".card");
+  if (item) card.style.setProperty("--c", colorVar(item.color));
+  $("#empty").toggleAttribute("hidden", !!item);
+  $(".cfoot").toggleAttribute("hidden", !item);
+  $("#weekdays").toggleAttribute("hidden", !item);
+  $("#grid").toggleAttribute("hidden", !item);
+
+  drawPick(item);
+  drawMenu(item, items);
+  if (!item) {
+    drawEmpty();
+    $("#densities").replaceChildren();
+    $("#grid").replaceChildren();
+    $("#pills").replaceChildren();
+    $("#rate").textContent = "";
     return;
   }
-  drawFilters();
-  drawToday();
-  drawHeat();
-  await drawDetail();
+  drawDensities(item);
+  drawCalendar(item);
+  drawStats(item);
 }
 
-function dot(item: Item) {
-  const d = el("span", "dot");
-  d.style.background = colorVar(item.color);
-  return d;
+/** Nothing to show yet: one card, one action. */
+function drawEmpty() {
+  const t = say();
+  const box = $("#empty");
+  const wrap = el("div", "ebox");
+  const empty = el("nt-empty", "", t.empty);
+  empty.setAttribute("icon", "target");
+  const sub = el("span", "", t.emptySub);
+  sub.slot = "sub";
+  empty.append(sub);
+  wrap.append(empty, btn(t.add, "tonal", () => openAdd()));
+  box.replaceChildren(wrap);
 }
 
-function swatches(current: string, pick: (c: string) => void) {
+/** The pill in the top-left corner: which item the calendar belongs to. */
+function drawPick(item: Item | undefined) {
+  const b = $("#pick");
+  b.hidden = !item;
+  b.setAttribute("aria-expanded", String(open));
+  if (!item) return;
+  b.style.setProperty("--c", colorVar(item.color));
+  b.setAttribute("aria-label", say().items);
+  $("#pickname").textContent = item.name;
+}
+
+const btn = (text: string, variant: string, onClick: () => void) => {
+  const b = el("nt-button", "", text);
+  b.setAttribute("variant", variant);
+  b.addEventListener("click", onClick);
+  return b;
+};
+
+const action = (text: string, onClick: () => void, danger = false) => {
+  const b = el("button", danger ? "mtext danger" : "mtext", text) as HTMLButtonElement;
+  b.type = "button";
+  b.setAttribute("role", "menuitem");
+  b.addEventListener("click", onClick);
+  return b;
+};
+
+const openAdd = () => {
+  mode = "add";
+  open = true;
+  void draw();
+};
+const close = () => {
+  if (mode !== "view") mode = "view";
+  open = false;
+  void draw();
+};
+
+/** A small icon button; the glyphs are inline SVG so they never depend on the host's icon set. */
+const ICONS: Record<string, string> = {
+  pencil: '<path d="M4 20h4L19.5 8.5a2.1 2.1 0 0 0-3-3L5 17v3Z"/><path d="M14.5 6.5l3 3"/>',
+  trash: '<path d="M4 7h16"/><path d="M9 7V5h6v2"/><path d="M6 7l1 13h10l1-13"/><path d="M10 11v5M14 11v5"/>',
+};
+const icon = (name: string, label: string, onClick: () => void, danger = false) => {
+  const b = el("button", danger ? "iconbtn danger" : "iconbtn") as HTMLButtonElement;
+  b.type = "button";
+  b.setAttribute("aria-label", label);
+  b.title = label;
+  b.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${ICONS[name]}</svg>`;
+  b.addEventListener("click", onClick);
+  return b;
+};
+
+function swatches(currentColor: string, pick: (c: string) => void) {
   const box = el("div", "swatches");
   box.setAttribute("role", "radiogroup");
   box.setAttribute("aria-label", say().color);
   for (const c of PALETTE) {
-    const b = el("button", "swatch");
+    const b = el("button", "swatch") as HTMLButtonElement;
+    b.type = "button";
     b.style.setProperty("--c", colorVar(c));
     b.setAttribute("aria-label", c);
-    b.setAttribute("aria-pressed", String(c === current));
+    b.setAttribute("aria-pressed", String(c === currentColor));
     b.addEventListener("click", () => pick(c));
     box.append(b);
   }
+  // Any color: a round chip that opens the system picker, so it reads as one of the swatches.
+  const custom = currentColor.startsWith("#");
+  const resolved = getComputedStyle(document.documentElement).getPropertyValue(`--nt-${currentColor}`).trim();
+  const chip = el("label", "custom");
+  chip.setAttribute("aria-label", say().customColor);
+  chip.setAttribute("aria-pressed", String(custom));
+  chip.title = say().customColor;
+  const input = document.createElement("input");
+  input.type = "color";
+  input.value = custom ? currentColor : /^#[0-9a-f]{6}$/i.test(resolved) ? resolved : "#3b82f6";
+  input.addEventListener("change", () => pick(input.value.toLowerCase()));
+  chip.append(input);
+  box.append(chip);
   return box;
 }
 
-function drawFilters() {
+/** Sparse to dense, in the item's own color. */
+function drawDensities(item: Item) {
   const t = say();
-  const sel = state.view.selected;
-  const chip = (label: string, on: boolean, click: () => void, item?: Item) => {
-    const b = el("button", "chip");
-    if (item) b.append(dot(item));
-    b.append(label);
-    b.setAttribute("aria-pressed", String(on));
-    b.addEventListener("click", click);
+  const box = el("div", "legend");
+  box.style.setProperty("--c", colorVar(item.color));
+  box.append(t.sparse, ...[0, 1, 2, 3, 4].map((n) => el("i", `sq l${n}`)), t.dense);
+  $("#densities").replaceChildren(box);
+}
+
+/**
+ * Fills are the item's color mixed into the surface, so how dark they come out depends on the
+ * theme and on the color itself. Read the four fills back and give each one the ink that wins on it,
+ * otherwise a pale color under dark mode leaves near-white digits on near-white cells.
+ */
+function inksFor(color: string): string[] {
+  const probe = el("i", "sq");
+  probe.style.cssText = "position:absolute;left:-9999px;width:0;height:0";
+  probe.style.setProperty("--c", colorVar(color));
+  document.body.append(probe);
+  const ink = [""];
+  for (let n = 1; n <= 4; n++) {
+    probe.className = `sq l${n}`;
+    const bg = getComputedStyle(probe).backgroundColor;
+    ink[n] = inkOn(bg);
+  }
+  probe.remove();
+  return ink;
+}
+
+const channelLum = (c: number) => {
+  const x = c / 255;
+  return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+};
+
+// A mixed fill comes back in whatever syntax the browser prefers — `rgb(…)` or `color(srgb 0.43 …)`
+// with 0–1 channels — and canvas will not take the latter, so parse both shapes here.
+function parseRgb(css: string): [number, number, number] {
+  const srgb = css.match(/color\(srgb\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)/i);
+  if (srgb) {
+    const [r, g, b] = srgb.slice(1, 4).map((v) => Math.round(Number(v) * 255));
+    return [r, g, b];
+  }
+  const hex = css.match(/^#([0-9a-f]{3,8})$/i);
+  if (hex) {
+    const h = hex[1];
+    const step = h.length > 4 ? 2 : 1;
+    const at = (i: number) => parseInt(h.slice(i * step, i * step + step).padEnd(2, h[i * step]), 16);
+    return [at(0), at(1), at(2)];
+  }
+  const [r, g, b] = (css.match(/[\d.]+/g) ?? ["255", "255", "255"]).slice(0, 3).map(Number);
+  return [r, g, b];
+}
+
+function inkOn(css: string): string {
+  const [r, g, b] = parseRgb(css);
+  const lum = 0.2126 * channelLum(r) + 0.7152 * channelLum(g) + 0.0722 * channelLum(b);
+  const onLight = 1.05 / (lum + 0.05);
+  const onDark = (lum + 0.05) / (0.2126 * channelLum(18) + 0.7152 * channelLum(20) + 0.0722 * channelLum(26) + 0.05);
+  return onDark >= onLight ? "#12141a" : "#ffffff";
+}
+
+function drawCalendar(item: Item) {
+  const now = today();
+  const done = doneOf(item.id);
+  const scores = scoresOf(item, shown);
+  const ink = inksFor(item.color);
+  const grid = $("#grid");
+  grid.replaceChildren(
+    ...monthWeeks(shown).flatMap((week) =>
+      week.map((d) => {
+        const own = d.startsWith(shown);
+        const cell = el("button", "day") as HTMLButtonElement;
+        cell.dataset.date = d;
+        if (!own) cell.classList.add("out");
+        const on = done.has(d);
+        const lv = on ? level(scores.get(d) ?? 0) : 0;
+        if (own) cell.classList.add(`l${lv}`);
+        if (lv) cell.style.color = ink[lv];
+        if (d === now) cell.classList.add("today");
+        if (d === picked) cell.classList.add("picked");
+        cell.textContent = own ? String(Number(d.slice(8))) : "";
+        cell.disabled = !own;
+        return cell;
+      }),
+    ),
+  );
+}
+
+function drawStats(item: Item) {
+  const t = say();
+  const done = doneOf(item.id);
+  const now = today();
+  const s = monthStats(done, shown, created(item), now);
+  // The run still counts while today is not checked in yet.
+  const streak = streakAt(done, done.has(now) ? now : prev(now), prev);
+  const pill = (icon: string, text: string) => {
+    const b = el("span", "pill");
+    b.append(el("span", "picon", icon), text);
     return b;
   };
-  const set = (s: string[] | null) => {
-    state.view.selected = s && s.length === live().length && live().every((i) => s.includes(i.id)) ? null : s;
-    void run(saveView());
-  };
-  $("#filters").replaceChildren(
-    chip(t.all, sel === null, () => set(null)),
-    ...live().map((item) => {
-      const on = sel !== null && sel.includes(item.id);
-      return chip(item.name, on, () => {
-        const cur = sel ?? [];
-        set(sel === null ? [item.id] : on ? cur.filter((x) => x !== item.id) : [...cur, item.id]);
-      }, item);
-    }),
-  );
+  $("#pills").replaceChildren(pill("✓", t.monthDone(s.done)), pill("🔥", t.streakOf(streak)));
+  $("#rate").textContent = t.rate(Number(shown.slice(5)), s.total ? Math.round((s.done / s.total) * 100) : 0);
 }
 
-function drawToday() {
+/**
+ * Everything that is not a check-in lives in the top-left menu:
+ * switch item, recolor, rename, delete, create.
+ */
+function drawMenu(item: Item | undefined, items: Item[]) {
   const t = say();
-  const now = today();
-  $("#today").replaceChildren(
-    ...live().map((item) => {
-      const row = el("nt-row");
-      if (editing) {
-        const input = document.createElement("input");
-        input.value = item.name;
-        input.maxLength = 20;
-        input.className = "rename";
-        input.addEventListener("change", () => {
-          const name = input.value.trim();
-          if (!name) {
-            input.value = item.name;
-            return nt.ui.toast(t.badName);
-          }
-          if (name !== item.name) {
-            if (live().some((i) => i !== item && i.name === name)) nt.ui.toast(t.dup);
-            void run(updateItem(item, { name }));
-          }
-        });
-        const sw = swatches(item.color, (color) => void run(updateItem(item, { color })));
-        sw.slot = "sub";
-        const remove = el("nt-button", "", t.remove);
-        remove.slot = "end";
-        remove.setAttribute("variant", "danger");
-        remove.addEventListener("click", async () => {
-          if (!(await nt.ui.confirm(t.removeAsk(item.name)))) return;
-          if (live().length === 1) editing = false;
-          if (state.view.selected) state.view.selected = state.view.selected.filter((x) => x !== item.id);
-          void run(removeItem(item));
-        });
-        row.append(dot(item), input, sw, remove);
-        return row;
-      }
-      const done = doneOf(item.id);
-      const s = streakAt(done, done.has(now) ? now : prev(now), prev);
-      const sub = el("span", "", done.has(now) ? t.streak(s) : s ? `${t.notYet} · ${t.streak(s)}` : t.notYet);
-      sub.slot = "sub";
-      const sw = el("nt-switch");
-      sw.slot = "end";
-      sw.toggleAttribute("checked", done.has(now));
-      sw.setAttribute("aria-label", item.name);
-      sw.addEventListener("change", () => {
-        const p = toggle(item.id, now);
-        void draw();
-        p.catch(oops);
-      });
-      row.append(dot(item), item.name, sub, sw);
-      return row;
-    }),
-  );
-}
+  const box = $("#menu");
+  box.hidden = !open;
+  if (!open) return void box.replaceChildren();
+  if (item) box.style.setProperty("--c", colorVar(item.color));
 
-/** One heatmap: 53 weeks, a column a week from Monday, up to today. */
-function block(key: string, title: HTMLElement, color: string, lvl: (d: string) => number, na: (d: string) => boolean) {
-  const t = say();
-  const now = today();
-  const start = day(plus(monday(new Date()), -52 * 7));
-  const box = el("div", "block");
-  const head = el("div", "label");
-  const legend = el("span", "legend");
-  legend.append(t.less, ...[0, 1, 2, 3, 4].map((n) => el("i", `cell l${n}`)), t.more);
-  legend.style.setProperty("--c", color);
-  head.append(title, legend);
-  const scroll = el("div", "scroll");
-  const grid = el("div", "grid");
-  grid.style.setProperty("--c", color);
-  for (let d = parse(start); day(d) <= now; d = plus(d, 1)) {
-    const k = day(d);
-    const c = el("i", `cell ${na(k) ? "na" : `l${lvl(k)}`}`);
-    c.dataset.date = k;
-    if (k === now) c.classList.add("today");
-    if (k === picked) c.classList.add("picked");
-    grid.append(c);
-  }
-  grid.addEventListener("click", (e) => {
-    const d = (e.target as HTMLElement).dataset?.date;
-    if (!d) return;
-    picked = picked === d ? null : d;
-    void draw();
-  });
-  scroll.addEventListener("scroll", () => scrolls.set(key, scroll.scrollLeft));
-  scroll.append(grid);
-  box.append(head, scroll);
-  requestAnimationFrame(() => (scroll.scrollLeft = scrolls.get(key) ?? scroll.scrollWidth));
-  return box;
-}
-
-function scoresOf(item: Item) {
-  const done = doneOf(item.id);
-  const start = day(plus(monday(new Date()), -52 * 7));
-  const from = [start, created(item), ...done].sort()[0];
-  return scoresFor(done, from, today());
-}
-
-function drawHeat() {
-  const t = say();
-  const items = selectedItems();
-  const host = $("#heat");
-  if (!items.length) {
-    const empty = el("nt-empty", "", t.noneShown);
-    empty.setAttribute("icon", "filter");
-    return host.replaceChildren(empty);
-  }
-  if (state.view.mode === "split" || items.length === 1) {
-    host.replaceChildren(
-      ...items.map((item) => {
-        const sc = scoresOf(item);
-        const done = doneOf(item.id);
-        const title = el("span", "name");
-        title.append(dot(item), item.name);
-        return block(item.id, title, colorVar(item.color), (d) => level(sc.get(d) ?? 0), (d) => d < created(item) && !done.has(d));
-      }),
-    );
-  } else {
-    const all = items.map(scoresOf);
-    const first = items.map(created).sort()[0];
-    const title = el("span", "name", items.map((i) => i.name).join(" · "));
-    host.replaceChildren(
-      block("merged", title, "var(--nt-primary)", (d) => level(all.reduce((a, m) => a + (m.get(d) ?? 0), 0) / all.length), (d) => d < first),
-    );
-  }
-}
-
-async function drawDetail() {
-  const t = say();
-  const box = $("#detail");
-  const items = selectedItems();
-  if (!picked || !items.length) {
-    box.hidden = true;
+  // Naming: the menu turns into one field, so the whole page stays a calendar.
+  if (mode !== "view") {
+    const adding = mode === "add";
+    const field = el("div", "mfield");
+    const input = document.createElement("input");
+    input.className = "minput";
+    input.maxLength = 20;
+    input.placeholder = t.name;
+    input.value = adding ? "" : item!.name;
+    const commit = () => {
+      const n = input.value.trim();
+      if (!n) return nt.ui.toast(t.badName);
+      if (live().some((i) => i.name === n && (adding || i !== item))) return nt.ui.toast(t.dup);
+      mode = "view";
+      open = false;
+      void run(adding ? addItem(n, PALETTE[live().length % PALETTE.length]) : updateItem(item!, { name: n }));
+    };
+    input.addEventListener("keydown", (e) => {
+      const k = e as KeyboardEvent;
+      if (k.key === "Enter" && !k.isComposing) commit();
+      if (k.key === "Escape") close();
+    });
+    const row = el("div", "mrow");
+    row.append(btn(t.done, "tonal", commit), btn(t.cancel, "text", close));
+    field.append(input, row);
+    box.replaceChildren(field);
+    requestAnimationFrame(() => input.focus());
     return;
   }
-  const d = picked;
-  const now = today();
-  const earliest = day(plus(new Date(), -(EDIT_DAYS - 1)));
-  const head = el("nt-row", "", await nt.format.date(d));
-  const rows = items.map((item) => {
-    const done = doneOf(item.id);
-    const row = el("nt-row");
-    const on = done.has(d);
-    const lv = level(scoresOf(item).get(d) ?? 0);
-    const sub = el("span", "", d < created(item) && !on ? t.notCreated : on ? `${t.checked} · ${t.streak(streakAt(done, d, prev))} · ${t.level(lv)}` : t.unchecked);
-    sub.slot = "sub";
-    row.append(dot(item), item.name, sub);
-    const editable = d <= now && d >= earliest && (d >= created(item) || on);
-    if (editable) {
-      const b = el("nt-button", "", on ? t.undo : t.checkIn);
-      b.slot = "end";
-      b.setAttribute("variant", on ? "text" : "tonal");
+
+  const parts: HTMLElement[] = [];
+  if (items.length) {
+    const list = el("div", "mlist");
+    for (const i of items) {
+      const b = el("button", "mitem") as HTMLButtonElement;
+      b.type = "button";
+      b.setAttribute("role", "menuitemradio");
+      b.setAttribute("aria-checked", String(i === item));
+      const dot = el("i", "dot");
+      dot.style.setProperty("--c", colorVar(i.color));
+      b.append(dot, el("span", "mname", i.name));
+      if (i === item) b.append(el("span", "mtick", "✓"));
       b.addEventListener("click", () => {
-        const p = toggle(item.id, d);
-        void draw();
-        p.catch(oops);
+        active = i.id;
+        picked = null;
+        close();
       });
-      row.append(b);
-    } else {
-      const note = el("span", "note", d > now ? t.future : d < earliest ? t.readOnly : "");
-      note.slot = "end";
-      row.append(note);
+      list.append(b);
     }
-    return row;
-  });
-  box.replaceChildren(head, ...rows);
-  box.hidden = false;
+    parts.push(list);
+  }
+  if (item) {
+    parts.push(el("div", "msep"), el("div", "mlabel", t.color));
+    const row = el("div", "mrow colors");
+    row.append(swatches(item.color, (c) => void run(updateItem(item, { color: c }))));
+    const tools = el("div", "tools");
+    tools.append(
+      icon("pencil", t.rename, () => {
+        mode = "rename";
+        void draw();
+      }),
+      icon("trash", t.removeItem, async () => {
+        if (!(await nt.ui.confirm(t.removeAsk(item.name)))) return;
+        active = null;
+        close();
+        void run(removeItem(item));
+      }, true),
+    );
+    row.append(tools);
+    parts.push(row);
+  }
+  if (!isThisMonth(shown)) {
+    const jump = el("div", "mrow");
+    jump.append(action(`↩  ${t.jump}`, () => {
+      close();
+      backToNow();
+    }));
+    parts.push(el("div", "msep"), jump);
+  }
+  const foot = el("div", "mrow");
+  foot.append(action(`+  ${t.add}`, openAdd));
+  parts.push(el("div", "msep"), foot);
+  box.replaceChildren(...parts);
 }
 
-function drawAdd() {
-  const t = say();
-  const input = $<HTMLInputElement>("#name");
-  input.placeholder = t.name;
-  $("#submit").textContent = t.add;
-  $("#newColor").replaceWith(Object.assign(swatches(newColor, (c) => ((newColor = c), drawAdd())), { id: "newColor" }));
+function scoresOf(item: Item, month: string) {
+  const days = monthDays(month);
+  const done = doneOf(item.id);
+  const from = [days[0], created(item), ...done].sort()[0];
+  return scoresFor(done, from, days[days.length - 1]);
 }
 
-async function add() {
-  const t = say();
-  const input = $<HTMLInputElement>("#name");
-  const name = input.value.trim();
-  if (!name) return input.focus();
-  if (live().some((i) => i.name === name)) nt.ui.toast(t.dup);
-  const color = newColor;
-  input.value = "";
-  newColor = PALETTE[(live().length + 1) % PALETTE.length];
-  state.view.selected = null;
-  await run(addItem(name, color));
-}
-
-$("#submit").addEventListener("click", () => void add());
-$("#name").addEventListener("keydown", (e) => {
-  if ((e as KeyboardEvent).key === "Enter" && !(e as KeyboardEvent).isComposing) void add();
-});
-$("#edit").addEventListener("click", () => {
-  editing = !editing;
+$("#pick").addEventListener("click", () => {
+  open = !open;
+  if (!open) mode = "view";
   void draw();
 });
-$("#mode").addEventListener("change", (e) => {
-  state.view.mode = (e.currentTarget as HTMLElement & { value: string }).value === "merged" ? "merged" : "split";
-  void run(saveView());
+$("#back").addEventListener("click", () => {
+  shown = addMonths(shown, -1);
+  picked = null;
+  void draw();
+});
+$("#fwd").addEventListener("click", () => {
+  if (shown >= monthOf(new Date())) return;
+  shown = addMonths(shown, 1);
+  picked = null;
+  void draw();
+});
+const backToNow = () => {
+  shown = monthOf(new Date());
+  picked = null;
+  void draw();
+};
+$("#month").addEventListener("click", () => {
+  if (!isThisMonth(shown)) backToNow();
+});
+$("#grid").addEventListener("click", (e) => {
+  const target = (e.target as HTMLElement).closest<HTMLElement>(".day");
+  const d = target?.dataset.date;
+  if (!d) return;
+  picked = d;
+  const item = current();
+  const recent = item && d <= today();
+  if (!item || !recent) return void draw();
+  // One check-in per item per day: a tap checks in, a second tap takes it back.
+  const p = toggle(item.id, d);
+  void draw();
+  p.catch(oops);
+});
+
+// A menu that never traps: any click outside it, or Escape, puts it away.
+document.addEventListener("pointerdown", (e) => {
+  if (!open) return;
+  const t = e.target as Node;
+  if ($(".lead").contains(t)) return;
+  mode = "view";
+  open = false;
+  void draw();
+});
+document.addEventListener("keydown", (e) => {
+  if (open && e.key === "Escape") close();
 });
 
 nt.on("data", () => void load());

@@ -10,13 +10,20 @@
   "author": {
     "name": "vkboy"
   },
-  "version": "0.1.0",
+  "version": "0.6.4",
   "api": "1.0",
   "categories": [
     "habit",
     "stats"
   ],
   "icon": "icon.svg",
+  "screenshots": [
+    "docs/desktop-calendar.jpg",
+    "docs/desktop-menu.jpg",
+    "docs/phone-heatmap-1.jpg",
+    "docs/phone-heatmap-2.jpg",
+    "docs/phone-menu.jpg"
+  ],
   "screens": [
     "phone",
     "computer"

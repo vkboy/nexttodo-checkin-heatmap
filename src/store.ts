@@ -8,29 +8,21 @@ const DAY_MS = 86_400_000;
 
 export type Item = { id: string; name: string; color: string; order: number; createdAt: number; deletedAt?: number };
 type Saved = Omit<Item, "id">;
-export type View = { selected: string[] | null; mode: "split" | "merged" };
 
 // One key per thing: the same key written on two devices keeps what reached the server last.
 const itemKey = (id: string) => `item:${id}`;
 const checkKey = (id: string, date: string) => `c:${id}:${date}`;
-const VIEW = "pref:view";
 
 export const state = {
   /** All items, deleted ones included. */
   items: [] as Item[],
   /** Dates checked in, by item id. */
   checks: new Map<string, Set<string>>(),
-  view: { selected: null, mode: "split" } as View,
 };
 
 export const live = () => state.items.filter((i) => !i.deletedAt);
 export const trashed = () => state.items.filter((i) => i.deletedAt).sort((a, b) => b.deletedAt! - a.deletedAt!);
 export const doneOf = (id: string) => state.checks.get(id) ?? new Set<string>();
-
-export const selectedItems = () => {
-  const sel = state.view.selected;
-  return sel ? live().filter((i) => sel.includes(i.id)) : live();
-};
 
 async function get(key: string): Promise<unknown> {
   try {
@@ -56,8 +48,6 @@ export async function read() {
     if (id && /^\d{4}-\d{2}-\d{2}$/.test(date ?? "")) checks.set(id, (checks.get(id) ?? new Set()).add(date));
   }
   state.checks = checks;
-  const v = (await get(VIEW)) as Partial<View> | undefined;
-  state.view = { selected: Array.isArray(v?.selected) ? v.selected : null, mode: v?.mode === "merged" ? "merged" : "split" };
 }
 
 const busy = new Set<string>();
@@ -132,5 +122,3 @@ export async function tidy(most: number) {
     if ((e as NtError).code !== "too_fast") throw e;
   }
 }
-
-export const saveView = () => nt.storage.set(VIEW, state.view);

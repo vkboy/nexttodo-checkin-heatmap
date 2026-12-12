@@ -40,13 +40,15 @@ function draw() {
     const r = el("nt-row");
     const dot = el("span", "dot");
     dot.style.background = colorVar(item.color);
+    const name = el("span", "rname");
+    name.append(dot, item.name);
     const sub = el("span", "", t.left(daysLeft(item)));
     sub.slot = "sub";
     const b = el("nt-button", "", t.restore);
     b.slot = "end";
     b.setAttribute("variant", "tonal");
     b.addEventListener("click", () => void restoreItem(item).then(draw, () => nt.ui.toast(t.failed)));
-    r.append(dot, item.name, sub, b);
+    r.append(name, sub, b);
     trash.append(r);
   }
   const ids = new Set(live().map((i) => i.id));

@@ -1,5 +1,20 @@
+[hidden] {
+  display: none !important;
+}
+
+/* The page is ours alone: padding must not widen it past the viewport on a phone. */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
 main {
-  max-width: 960px;
+  max-width: 600px;
   margin: 0 auto;
   padding: var(--nt-space);
   display: flex;
@@ -7,51 +22,392 @@ main {
   gap: 12px;
 }
 
-.head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 44px;
+/* Card: title and pills on top, calendar in the middle, rate and legend below. */
+.card {
+  padding: 20px;
+  border-radius: 16px;
+  background: var(--nt-group);
 }
 
-.head h1 {
-  flex: 1;
-  margin: 0;
-  font-size: calc(var(--nt-font-size) * 1.25);
+/* Two rows: the item pill beside the month arrows, then the month's tallies.
+   Laid out as wrapping flex rather than a fixed two-column grid: the month cluster is a fixed
+   187px, so on any phone width the grid had to either squeeze the item name down to a few pixels
+   or lean on a guessed breakpoint. Here the arrows drop to their own line exactly when they no
+   longer fit, and a wide card keeps them beside the pill. */
+.ctop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+  margin-bottom: 14px;
+}
+
+.title {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+
+/* Icon-only month arrows. They are plain buttons with an inline glyph: the host's own button
+   carries its own min-width and padding, and on a phone that pushed the arrow out of its 30px box
+   and over the month label. */
+.arrow {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--nt-text-variant);
+  cursor: pointer;
+}
+
+.arrow svg {
+  width: 20px;
+  height: 20px;
+}
+
+.arrow:hover {
+  background: color-mix(in srgb, var(--nt-text) 8%, transparent);
+  color: var(--nt-text);
+}
+
+.arrow:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.arrow:disabled:hover {
+  background: none;
+  color: var(--nt-text-variant);
+}
+
+/* The label itself jumps back to today's month, so no extra button is needed. */
+.month {
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: calc(var(--nt-font-size) * 1.35);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.month.back {
+  cursor: pointer;
+}
+
+.month.back:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+/* The pill that names the item the calendar belongs to. It may shrink, so the month cluster
+   keeps its full width and the name gives way with an ellipsis instead of pushing it off. */
+.lead {
+  flex: 0 1 auto;
+  min-width: 0;
+  position: relative;
+}
+
+.pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 190px;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--nt-outline-variant);
+  border-radius: 999px;
+  background: var(--nt-surface-container);
+  color: var(--nt-text);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.pick[aria-expanded="true"] {
+  border-color: var(--c);
+}
+
+.pick .caret {
+  flex: none;
+  font-size: 16px;
+  color: var(--nt-text-variant);
+}
+
+.mname {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Everything that is not a check-in lives in this dropdown, which hangs over the calendar.
+   Over glass the panel needs a blurred, more solid backdrop to stay readable: the blur smooths
+   the colorful grid behind it, the solidity keeps the text on a steady field, and a clearer border
+   and shadow keep the floating panel visibly separate. Scoped to the menu so nothing else changes. */
+.menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 20;
+  /* 260px is the width the rows want; on a 280px phone the panel has to give way, so it never
+     reaches past the page's own gutter. */
+  width: min(260px, calc(100vw - 2 * var(--nt-space) - 20px));
+  padding: 8px;
+  border: 1px solid color-mix(in srgb, var(--nt-outline-variant) 95%, transparent);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--nt-surface-container) 92%, transparent);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+  backdrop-filter: blur(20px) saturate(150%);
+  box-shadow:
+    0 16px 40px color-mix(in srgb, var(--nt-outline-variant) 75%, transparent),
+    inset 0 1px 0 color-mix(in srgb, var(--nt-text) 12%, transparent);
+}
+
+.mlist {
+  display: flex;
+  flex-direction: column;
+  max-height: 240px;
+  overflow: auto;
+}
+
+.mitem {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 40px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--nt-text);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mitem:hover,
+.mtext:hover {
+  background: color-mix(in srgb, var(--nt-text) 15%, transparent);
+}
+
+.mitem[aria-checked="true"] {
+  background: color-mix(in srgb, var(--c) 34%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 55%, transparent);
   font-weight: 600;
 }
 
-.group {
-  background: var(--nt-group);
-  border-radius: var(--nt-radius);
-  overflow: hidden;
+.mtick {
+  margin-left: auto;
+  font-size: 13px;
+  color: var(--c);
 }
 
-.chips {
+.msep {
+  height: 1px;
+  margin: 8px 4px;
+  background: color-mix(in srgb, var(--nt-outline-variant) 90%, transparent);
+}
+
+.mlabel {
+  padding: 0 6px 4px;
+  font-size: 12px;
+  color: var(--nt-text-variant);
+}
+
+.mrow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mtext {
+  flex: 1;
+  min-height: 38px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--nt-text);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mtext.danger {
+  color: var(--nt-error);
+}
+
+.mfield {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 2px;
+}
+
+.minput:focus-visible {
+  outline: 2px solid var(--c);
+  outline-offset: -1px;
+}
+
+.minput {
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--nt-outline-variant);
+  border-radius: 10px;
+  background: var(--nt-surface);
+  color: var(--nt-text);
+  font: inherit;
+  font-size: 14px;
+}
+
+/* One row: six swatches, then the two icon buttons, so nothing wraps. */
+.colors {
+  gap: 0;
+  padding: 0 2px;
+}
+
+.swatches {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 2px;
+}
+
+.swatch,
+.custom {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+}
+
+.swatch {
+  cursor: pointer;
+}
+
+.swatch::after,
+.custom::after {
+  content: "";
+  position: absolute;
+  inset: 7px;
+  border-radius: 50%;
+  background: var(--c);
+}
+
+.swatch[aria-pressed="true"]::after,
+.custom[aria-pressed="true"]::after {
+  inset: 4px;
+  box-shadow: 0 0 0 2px var(--nt-surface-container), 0 0 0 4px var(--c, var(--nt-text));
+}
+
+/* Any color: a round rainbow chip that opens the system picker, so it reads as one more swatch. */
+.custom {
+  cursor: pointer;
+}
+
+.custom::after {
+  background: conic-gradient(
+    var(--nt-chart-4),
+    var(--nt-chart-3),
+    var(--nt-chart-2),
+    var(--nt-chart-1),
+    var(--nt-chart-5),
+    var(--nt-chart-4)
+  );
+}
+
+.custom input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+/* Rename and delete sit on the color row, right-aligned, as quiet icon buttons. */
+.tools {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+  padding-left: 6px;
+  border-left: 1px solid var(--nt-outline-variant);
+}
+
+.iconbtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--nt-text-variant);
+  cursor: pointer;
+}
+
+.iconbtn svg {
+  width: 16px;
+  height: 16px;
+}
+
+.iconbtn:hover {
+  background: color-mix(in srgb, var(--nt-text) 8%, transparent);
+  color: var(--nt-text);
+}
+
+.iconbtn.danger:hover {
+  color: var(--nt-error);
+  background: color-mix(in srgb, var(--nt-error) 12%, transparent);
+}
+
+/* The tallies take their own full-width line under the pill and the arrows. */
+.pills {
+  flex: 0 0 100%;
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
 }
 
-.chips:empty {
-  display: none;
-}
-
-.chip {
-  min-height: 44px;
-  padding: 0 14px;
-  border-radius: 22px;
-  border: 1px solid var(--nt-outline-variant);
-  background: none;
-  color: var(--nt-text-variant);
+.pill {
   display: inline-flex;
   align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: 13px;
+  background: color-mix(in srgb, var(--c) 18%, var(--nt-surface));
+  color: var(--nt-text);
 }
 
-.chip[aria-pressed="true"] {
-  background: var(--nt-primary-container);
-  color: var(--nt-on-primary-container);
-  border-color: var(--nt-primary-container);
+.picon {
+  color: var(--c);
 }
 
 .dot {
@@ -61,145 +417,173 @@ main {
   height: 10px;
   margin-right: 8px;
   border-radius: 50%;
+  background: var(--c);
   vertical-align: middle;
 }
 
-#heat {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
+/* Rows that already space their children do not need the dot's own margin. */
+.pick .dot,
+.mitem .dot {
+  margin-right: 0;
 }
 
-.block {
-  padding: 12px;
-  background: var(--nt-group);
-  border-radius: var(--nt-radius);
-}
-
-.label {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 8px;
-  color: var(--nt-text-variant);
-  font-size: 14px;
-}
-
-.legend {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  font-size: 12px;
-}
-
-.legend .cell {
-  width: 10px;
-  height: 10px;
-  cursor: default;
-}
-
-.scroll {
-  overflow-x: auto;
-  padding: 2px;
-}
-
-.grid {
-  --cell: 12px;
+.weekdays,
+.cal {
   display: grid;
-  grid-auto-flow: column;
-  grid-template-rows: repeat(7, var(--cell));
-  grid-auto-columns: var(--cell);
-  gap: 3px;
-  width: max-content;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 8px;
 }
 
-@media (pointer: coarse) {
-  .grid {
-    --cell: 18px;
-  }
+.weekdays {
+  margin-bottom: 6px;
 }
 
-.cell {
-  display: block;
-  border-radius: 3px;
+.wd {
+  padding: 4px 0;
+  text-align: center;
+  font-size: 14px;
+  color: var(--nt-text-variant);
+}
+
+/* One row: seven equal columns; the cells take the column's width, never more.
+   `aspect-ratio` alone would let the floor height dictate the width, which pushes the cells out of
+   their tracks on a phone and makes neighbours overlap, so the width is pinned to the track. */
+.day {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1.4;
+  min-width: 0;
+  min-height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
   background: var(--nt-surface-container);
-  cursor: pointer;
+  color: var(--nt-text);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
 }
 
-.cell.l1 { background: color-mix(in srgb, var(--c) 30%, var(--nt-surface-container)); }
-.cell.l2 { background: color-mix(in srgb, var(--c) 50%, var(--nt-surface-container)); }
-.cell.l3 { background: color-mix(in srgb, var(--c) 75%, var(--nt-surface-container)); }
-.cell.l4 { background: var(--c); }
-
-.cell.na {
+/* Days outside the month stay as empty outlines, so the grid keeps its shape. */
+.day.out {
   background: none;
   outline: 1px dashed var(--nt-outline-variant);
   outline-offset: -1px;
 }
 
-.cell.today {
-  box-shadow: inset 0 0 0 1.5px var(--nt-text);
+.day.l1,
+.day.l2,
+.day.l3,
+.day.l4 {
+  color: var(--nt-text);
+  font-weight: 600;
 }
 
-.cell.picked {
-  outline: 2px solid var(--nt-text);
-  outline-offset: 0;
+/* Sparse to dense, the shades the cells themselves use. */
+.day.l1,
+.sq.l1 {
+  background: color-mix(in srgb, var(--c) 28%, var(--nt-surface));
 }
 
-.note {
-  color: var(--nt-text-variant);
-  font-size: 13px;
+.day.l2,
+.sq.l2 {
+  background: color-mix(in srgb, var(--c) 50%, var(--nt-surface));
 }
 
-.swatches {
-  display: flex;
-  gap: 4px;
+.day.l3,
+.sq.l3 {
+  background: color-mix(in srgb, var(--c) 74%, var(--nt-surface));
 }
 
-.swatch {
-  position: relative;
-  width: 44px;
-  height: 44px;
-  min-height: 44px;
-  padding: 0;
-  border: 0;
-  background: none;
-}
-
-.swatch::after {
-  content: "";
-  position: absolute;
-  inset: 10px;
-  border-radius: 50%;
+.day.l4,
+.sq.l4 {
   background: var(--c);
 }
 
-.swatch[aria-pressed="true"]::after {
-  inset: 7px;
-  box-shadow: 0 0 0 2px var(--nt-surface), 0 0 0 4px var(--c);
+/* Today and the last tapped day must read on any fill, so both rings are drawn in the ink the cell
+   already uses rather than in a theme color that can vanish into a pale cell. */
+.day.today {
+  box-shadow: inset 0 0 0 2px currentColor;
 }
 
-.rename {
-  min-width: 0;
-  width: 100%;
+.day.picked {
+  box-shadow: 0 0 0 2px currentColor;
 }
 
-#creator {
-  display: grid;
-  grid-template-columns: 1fr auto;
+.cfoot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 8px;
+  margin-top: 16px;
+  font-size: 13px;
+  color: var(--nt-text-variant);
+}
+
+/* When the row runs out of room the legend drops to its own line, still right. */
+.legend {
+  display: flex;
   align-items: center;
   gap: 8px;
+  margin-left: auto;
 }
 
-#name {
-  grid-column: 1 / -1;
-  min-width: 0;
+.sq {
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  background: var(--nt-surface-container);
 }
 
+#empty:empty {
+  display: none;
+}
+
+.ebox {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 28px 0 12px;
+}
+
+/* Settings page: headings and cards, the shapes the host does not draw for us. */
 h2 {
-  margin: 8px 4px 0;
-  font-size: 14px;
-  font-weight: 500;
+  margin: 10px 4px 6px;
+  font-size: 13px;
+  font-weight: 600;
   color: var(--nt-text-variant);
+}
+
+.group {
+  padding: 4px 14px;
+  border-radius: 16px;
+  background: var(--nt-group);
+}
+
+/* Rows inside one card are separated by a hairline instead of a gap, so the card reads as one block. */
+.group nt-row + nt-row {
+  box-shadow: inset 0 1px 0 var(--nt-outline-variant);
+}
+
+.rname {
+  display: inline-flex;
+  align-items: center;
+}
+
+.rname .dot {
+  width: 9px;
+  height: 9px;
+  margin-right: 9px;
+}
+
+.note {
+  font-size: 13px;
+  color: var(--nt-text-variant);
+}
+
+@media (pointer: coarse) {
+  .day {
+    min-height: 44px;
+  }
 }
