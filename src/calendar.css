@@ -1,0 +1,132 @@
+.view-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  margin-bottom: 10px;
+}
+.view-toolbar nt-segmented { flex: 1; min-width: 0; max-width: 320px; }
+.date-jump { position: relative; flex: none; }
+.date-jump summary {
+  display: flex; align-items: center; justify-content: center;
+  list-style: none; min-height: 44px; padding: 0 10px;
+  border-radius: var(--nt-radius-small); cursor: pointer;
+  color: var(--nt-text-variant); background: var(--nt-surface-container);
+  font-size: 13px;
+}
+.date-jump summary::-webkit-details-marker { display: none; }
+.jump-panel {
+  position: absolute; right: 0; top: calc(100% + 4px); z-index: 25;
+  display: flex; flex-wrap: wrap; gap: 8px; width: 240px; max-width: calc(100vw - 32px);
+  padding: 12px; border: 1px solid var(--nt-outline-variant);
+  border-radius: var(--nt-radius); background: var(--nt-surface); color: var(--nt-text);
+}
+.jump-panel input { width: 100%; min-width: 0; min-height: 44px; font: inherit; }
+.jump-panel button { min-height: 44px; padding: 4px 14px; font: inherit; }
+.calendar-hint {
+  padding: 0 0 8px; border: 0; background: none; color: var(--nt-text-variant);
+  font: inherit; font-size: 12px; cursor: pointer;
+}
+.calendar-hint:disabled { cursor: default; opacity: 1; }
+.card button:focus-visible, .date-jump summary:focus-visible {
+  outline: 2px solid var(--nt-primary); outline-offset: 2px;
+}
+.card[data-view="week"] .title { max-width: 100%; }
+.card[data-view="week"] .month { white-space: normal; font-size: 14px; overflow-wrap: anywhere; }
+.week-grid .day { min-height: 66px; aspect-ratio: auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; }
+.week-status { font-size: 12px; }
+.cal > .day.future { background: none; outline: 1px dashed var(--nt-outline-variant); outline-offset: -1px; color: var(--nt-text-variant); }
+
+/* ===== Year view =====
+   Three columns, four rows; a whole month is one touch target, never 31 tiny buttons.
+   Below 480px the mini cells are pure heat squares (dates live one tap away in the month view, and the
+   cells are aria-hidden: the tile's label carries the numbers). From 480px the date numbers return. */
+main.year-mode { max-width: 680px; padding: 4px; }
+.card[data-view="year"] { padding: 8px; border-radius: var(--nt-radius); }
+.card[data-view="year"] .ctop { gap: 2px 6px; margin-bottom: 2px; }
+.card[data-view="year"] .lead { flex: 1; min-width: 0; }
+.card[data-view="year"] .pick { width: 100%; max-width: 170px; height: 44px; padding: 0 6px; border: 0; background: none; font-size: 13px; gap: 6px; }
+.card[data-view="year"] .pick .dot { width: 7px; height: 7px; }
+.card[data-view="year"] .title { flex: none; gap: 0; }
+.card[data-view="year"] .arrow { width: 36px; height: 44px; }
+.card[data-view="year"] .month { font-size: 16px; font-weight: 600; min-height: 44px; }
+.card[data-view="year"] .view-toolbar { margin-bottom: 6px; }
+/* The compact year summary lives in the footer. */
+.card[data-view="year"] #pills,
+.card[data-view="year"] #year-return { display: none; }
+
+.card[data-view="year"] .year-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px 8px;
+}
+
+.month-tile {
+  display: flex; flex-direction: column; gap: 4px;
+  min-width: 0; width: 100%; padding: 6px;
+  border: 0; border-radius: var(--nt-radius-small);
+  background: var(--nt-surface-container); color: var(--nt-text);
+  font: inherit; text-align: left; cursor: pointer;
+  transition: box-shadow .15s ease;
+}
+.month-tile.current-month { box-shadow: 0 0 0 2px var(--c); }
+.month-tile:hover:not(:disabled):not(.current-month) { box-shadow: 0 0 0 1px color-mix(in srgb, var(--c) 60%, transparent); }
+.month-tile:disabled { opacity: 1; cursor: default; }
+
+.mini-head { display: flex; justify-content: space-between; align-items: baseline; gap: 2px; font-size: 13px; font-weight: 600; line-height: 16px; white-space: nowrap; }
+.mini-head small { font-size: 11px; font-weight: 400; color: var(--nt-text-variant); font-variant-numeric: tabular-nums; }
+
+/* Completion as a hairline under the heading: same s.rate as the label beside it. */
+.mini-bar { display: block; height: 2px; border-radius: 1px; overflow: hidden; background: color-mix(in srgb, var(--nt-text) 8%, transparent); }
+.mini-bar i { display: block; height: 100%; background: var(--c); }
+
+.mini-week, .mini-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; min-width: 0; }
+.mini-week { display: none; text-align: center; font-size: 10px; line-height: 12px; color: var(--nt-text-variant); opacity: .8; }
+
+/* Mini cells reset everything the full-size .day sets (size floor, ring width, surface mix). */
+.mini-days .day {
+  display: flex; align-items: center; justify-content: center;
+  width: 100%; min-width: 0; min-height: 0; height: auto; aspect-ratio: 1;
+  padding: 0; border-radius: 3px;
+  background: color-mix(in srgb, var(--nt-text) 6%, transparent);
+  font-family: var(--nt-font); font-size: 0; line-height: 1;
+}
+.mini-days .day.out { visibility: hidden; }
+.mini-days .day.future { background: none; box-shadow: inset 0 0 0 1px var(--nt-outline-variant); color: var(--nt-text-variant); }
+.mini-days .day.today { box-shadow: inset 0 0 0 1.5px currentColor; }
+/* Mixed into the container tone, not the page: level 1 must not sink into a dark tile. */
+.mini-days .day.l1, .card[data-view="year"] .sq.l1 { background: color-mix(in srgb, var(--c) 36%, var(--nt-surface-container)); }
+.mini-days .day.l2, .card[data-view="year"] .sq.l2 { background: color-mix(in srgb, var(--c) 56%, var(--nt-surface-container)); }
+.mini-days .day.l3, .card[data-view="year"] .sq.l3 { background: color-mix(in srgb, var(--c) 78%, var(--nt-surface-container)); }
+.mini-days .day.l4, .card[data-view="year"] .sq.l4 { background: var(--c); }
+
+.card[data-view="year"] .cfoot { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--nt-outline-variant); font-size: 11px; gap: 4px; line-height: 1.3; }
+.card[data-view="year"] .legend { gap: 3px; font-size: 11px; }
+.card[data-view="year"] .sq { width: 9px; height: 9px; border-radius: 2px; }
+
+@media (max-width: 340px) {
+  .card[data-view="year"] .year-grid { gap: 8px 6px; }
+  .month-tile { padding: 5px; }
+  .card[data-view="year"] .pick { font-size: 12px; }
+}
+@media (min-width: 480px) {
+  .month-tile { padding: 8px; gap: 6px; }
+  .mini-week { display: grid; }
+  .mini-days .day { aspect-ratio: auto; height: 20px; border-radius: 4px; font-size: 11px; font-variant-numeric: tabular-nums; }
+}
+@media (min-width: 600px) {
+  .card[data-view="year"] .year-grid { gap: 12px; }
+  .mini-days .day { font-size: 12px; }
+}
+@media (min-width: 760px) {
+  .card[data-view="year"] .year-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+}
+@media (prefers-reduced-motion: reduce) { .month-tile { transition: none; } }
+
+/* The tile is a <button>. The host app's button styles centre their content on the phone, so in a
+   column flex box every child shrank to its content width: the mini grid collapsed to 12px, its
+   seven tracks to 0px and every cell to 0x0. Pin stretching explicitly instead of relying on defaults. */
+.month-tile { align-items: stretch; justify-content: flex-start; }
+.month-tile > .mini-head, .month-tile > .mini-bar, .month-tile > .mini-week, .month-tile > .mini-days {
+  align-self: stretch; width: 100%; min-width: 0;
+}
