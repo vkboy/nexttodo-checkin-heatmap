@@ -41,17 +41,9 @@ Once an item has a goal, a progress bar sits above the calendar: how many days t
 
 ### Phone
 
-The layout is the same on a phone — still seven to a row; cells are a little taller on touch screens so they are easier to hit.
+The layout is the same on a phone — still seven to a row, shaded by how strong each day was; cells are a little taller on touch screens so they are easier to hit. The menu opens from the top left here too.
 
 ![Phone: the calendar, shading showing how strong each day was](docs/phone-heatmap-1.jpg)
-
-Recolor it and the same calendar takes a whole new set of shades:
-
-![Phone: the calendar after a color change](docs/phone-heatmap-2.jpg)
-
-The menu opens from the top left on a phone too. The six dots are 5 preset colors plus one custom picker:
-
-![Phone: the color menu open](docs/phone-menu.jpg)
 
 ## Using it
 
