@@ -4,6 +4,7 @@ import { level, scoresFor, streakAt } from "./intensity";
 import { monthWeeks } from "./month";
 import { allowed, label, MIN_DATE, move, period, stats, validDate, type View } from "./period";
 import { doneOf, type Item } from "./store";
+import { brief, goalStreak, progress, weekStates } from "./goal";
 
 const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector<T>(s)!;
 const element = (tag: string, cls = "", text = "") => {
@@ -14,8 +15,8 @@ const element = (tag: string, cls = "", text = "") => {
 };
 const isZh = () => nt.context.language !== "en";
 const words = () => isZh()
-  ? { week: "周", month: "月", year: "年", jump: "跳转", date: "跳转日期", apply: "前往", now: "回到当前", invalid: "请选择不晚于今天的有效日期", checked: "已打卡", unchecked: "未打卡", future: "尚未到来", hint: "点击月份放大", back: "返回全年", current: "当前连续", days: "天", rate: "完成率" }
-  : { week: "Week", month: "Month", year: "Year", jump: "Jump", date: "Jump to date", apply: "Go", now: "Back to today", invalid: "Choose a valid date no later than today", checked: "Checked in", unchecked: "Not checked in", future: "Future", hint: "Select a month to enlarge", back: "Back to year", current: "Current streak", days: "days", rate: "Completion" };
+  ? { week: "周", month: "月", year: "年", jump: "跳转", date: "跳转日期", apply: "前往", now: "回到当前", invalid: "请选择不晚于今天的有效日期", checked: "已打卡", unchecked: "未打卡", future: "尚未到来", hint: "点击月份放大", back: "返回全年", current: "当前连续", days: "天", rate: "完成率", goalRun: "连续达标", weeks: "周", months: "个月", weekGoal: "周目标", monthGoal: "月目标", ahead: "领先理想配速", ok: "配速正常", behind: "略慢于理想配速", need: "还差", passed: "已及格", great: "已达优秀", toGreat: "达到优秀还差", missed: "该周期未达标", unit: "天" }
+  : { week: "Week", month: "Month", year: "Year", jump: "Jump", date: "Jump to date", apply: "Go", now: "Back to today", invalid: "Choose a valid date no later than today", checked: "Checked in", unchecked: "Not checked in", future: "Future", hint: "Select a month to enlarge", back: "Back to year", current: "Current streak", days: "days", rate: "Completion", goalRun: "Goal streak", weeks: "weeks", months: "months", weekGoal: "Weekly goal", monthGoal: "Monthly goal", ahead: "ahead of pace", ok: "on pace", behind: "a little behind pace", need: "Need", passed: "Passed", great: "Great", toGreat: "Great in", missed: "Goal missed", unit: "days" };
 
 class Calendar {
   view: View = "month";
@@ -175,6 +176,14 @@ class Calendar {
     }
     const scores = this.cachedScores;
     const t = words();
+    const goal = item.goal?.mode === "frequency" ? item.goal : undefined;
+    // Weekly goal reached: the whole row is marked in the month view, by the week's Monday.
+    const mark = new Map<string, "pass" | "great">();
+    if (this.view === "month") {
+      const weeks = monthWeeks(this.anchor.slice(0, 7));
+      const states = weekStates(goal, done, weeks, now);
+      for (const w of weeks) { const st = states.get(w[0]); if (st) for (const d of w) mark.set(d, st); }
+    }
     const makeCell = (date: string, own: boolean, mini = false) => {
       const cell = element(mini ? "span" : "button", "day");
       if (!own) {
@@ -190,6 +199,14 @@ class Calendar {
       if (future) cell.classList.add("future");
       if (lv) cell.style.color = inks[lv];
       if (date === now) cell.classList.add("today");
+      const wk = mark.get(date);
+      if (wk) {
+        cell.classList.add(wk === "great" ? "wk-great" : "wk-pass");
+        const i = monthWeeks(this.anchor.slice(0, 7)).findIndex((w) => w.includes(date));
+        const week = monthWeeks(this.anchor.slice(0, 7))[i];
+        if (date === week[0]) cell.classList.add("wk-first");
+        if (date === week[6]) cell.classList.add("wk-last");
+      }
       if (!mini && date === this.picked) cell.classList.add("picked");
       cell.textContent = String(Number(date.slice(8)));
       cell.title = `${date} · ${future ? t.future : on ? t.checked : t.unchecked}`;
@@ -228,8 +245,28 @@ class Calendar {
         tile.disabled = first > now;
         const name = isZh() ? `${String(m).padStart(2, "0")}月` : parse(first).toLocaleDateString("en", { month: "short" });
         tile.setAttribute("aria-label", `${month} · ${s.done} ${t.days} · ${isZh() ? "打开月历" : "Open month"}`);
+        // With a goal the tile reports it: month goals by days against the pass line, week goals by weeks passed.
+        let badge = month === now.slice(0, 7) ? (isZh() ? "本月" : "Now") : s.rate === null ? "—" : `${s.rate}%`;
+        let fillPct = s.rate ?? 0, reached: "pass" | "great" | "" = "";
+        if (goal && first <= now) {
+          if (goal.period === "month") {
+            const pr = progress(goal, done, period("month", first), now);
+            fillPct = Math.min(100, (pr.value / pr.pass) * 100);
+            reached = pr.state === "none" ? "" : pr.state;
+            badge = brief(pr);
+          } else {
+            const weeks = monthWeeks(month).filter((w) => w.some((d) => d.startsWith(month)) && w[0] <= now);
+            const states = weekStates(goal, done, weeks, now);
+            fillPct = weeks.length ? (states.size / weeks.length) * 100 : 0;
+            reached = states.size && states.size === weeks.length ? "pass" : "";
+            badge = `${states.size}/${weeks.length}${isZh() ? "周" : "w"}${reached ? " ✓" : ""}`;
+          }
+          tile.classList.toggle("goal-pass", reached === "pass");
+          tile.classList.toggle("goal-great", reached === "great");
+          tile.setAttribute("aria-label", `${month} · ${s.done} ${t.days} · ${badge} · ${isZh() ? "打开月历" : "Open month"}`);
+        }
         const head = element("span", "mini-head");
-        head.append(element("span", "", name), element("small", "", month === now.slice(0, 7) ? (isZh() ? "本月" : "Now") : s.rate === null ? "—" : `${s.rate}%`));
+        head.append(element("span", "", name), element("small", "", badge));
         const week = element("span", "mini-week");
         week.append(...weekdays.map((w) => element("span", "", w)));
         const cells = element("span", "mini-days");
@@ -240,7 +277,7 @@ class Calendar {
         const bar = element("span", "mini-bar");
         bar.setAttribute("aria-hidden", "true");
         const fill = element("i");
-        fill.style.width = `${s.rate ?? 0}%`;
+        fill.style.width = `${fillPct}%`;
         bar.append(fill);
         tile.append(head, bar, week, cells);
         tile.addEventListener("click", () => {
@@ -265,7 +302,35 @@ class Calendar {
     const s = stats(done, bounds, now);
     const streak = streakAt(done, done.has(now) ? now : day(plus(parse(now), -1)), (d) => day(plus(parse(d), -1)));
     const scope = isZh() ? { week: "本周", month: "本月", year: "本年" }[this.view] : { week: "Week", month: "Month", year: "Year" }[this.view];
-    $("#pills").replaceChildren(element("span", "pill", `${scope} ${s.done} ${t.days}`), element("span", "pill", `${t.current} ${streak} ${t.days}`));
+    const run = goal ? `${t.goalRun} ${goalStreak(goal, done, now)} ${goal.period === "week" ? t.weeks : t.months}` : `${t.current} ${streak} ${t.days}`;
+    $("#pills").replaceChildren(element("span", "pill", `${scope} ${s.done} ${t.days}`), element("span", "pill", run));
+    const box = $("#goal");
+    box.hidden = !goal || this.view === "year";
+    if (goal && this.view !== "year") {
+      const pr = progress(goal, done, period(goal.period, bounds.end < now ? bounds.end : now), now);
+      const scale = Math.max(pr.great ?? pr.pass, pr.value, 1);
+      box.className = `goal ${pr.state}`;
+      const mark = pr.state === "great" ? " ★" : pr.state === "pass" ? " ✓" : "";
+      const name = goal.period === "week" ? t.weekGoal : t.monthGoal;
+      const head = element("div", "goal-head");
+      head.append(element("span", "", name), element("strong", "", `${pr.value}/${pr.pass} ${t.unit}${mark}`));
+      const track = element("div", "goal-track");
+      track.setAttribute("role", "progressbar");
+      track.setAttribute("aria-label", name);
+      track.setAttribute("aria-valuemin", "0");
+      track.setAttribute("aria-valuemax", String(pr.pass));
+      track.setAttribute("aria-valuenow", String(Math.min(pr.value, pr.pass)));
+      const fill = element("i", "goal-fill");
+      fill.style.width = `${Math.min(100, (pr.value / scale) * 100)}%`;
+      const tick = (n: number, cls: string) => { const e = element("b", `goal-tick ${cls}`); e.style.left = `${(n / scale) * 100}%`; return e; };
+      track.append(fill, tick(pr.pass, "pass"));
+      if (pr.great) track.append(tick(pr.great, "great"));
+      const note = pr.ended ? (pr.state === "great" ? t.great : pr.state === "pass" ? t.passed : t.missed)
+        : pr.state === "great" ? t.great
+        : pr.state === "pass" ? (pr.great ? `${t.passed} · ${t.toGreat} ${pr.great - pr.value} ${t.unit}` : t.passed)
+        : `${t.need} ${pr.pass - pr.value} ${t.unit} · ${t[pr.pace ?? "ok"]}`;
+      box.replaceChildren(head, track, element("div", "goal-note", note));
+    }
     const completion = `${t.rate} ${s.rate === null ? "—" : `${s.rate}%`}`;
     $("#rate").textContent = this.view === "year" ? `${s.done} ${t.days} · ${completion}` : completion;
   }

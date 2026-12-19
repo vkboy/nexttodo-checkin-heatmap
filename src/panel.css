@@ -36,3 +36,11 @@
 .pill[aria-pressed="true"] .dot {
   background: var(--c);
 }
+
+/* Goal progress inside a pill: a quiet figure, solid once the pass line is reached. */
+.pgoal {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--nt-text-variant);
+}
+.pgoal.pass, .pgoal.great { color: var(--c); font-weight: 600; }

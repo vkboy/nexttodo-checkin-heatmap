@@ -130,3 +130,35 @@ main.year-mode { max-width: 680px; padding: 4px; }
 .month-tile > .mini-head, .month-tile > .mini-bar, .month-tile > .mini-week, .month-tile > .mini-days {
   align-self: stretch; width: 100%; min-width: 0;
 }
+
+/* ===== Periodic goal (P1) ===== Pass/great lines on one bar; reached = solid item colour. */
+.goal { display: flex; flex-direction: column; gap: 6px; margin: 0 0 12px; font-size: 13px; color: var(--nt-text-variant); }
+.goal[hidden] { display: none; }
+.goal-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.goal-head strong { color: var(--nt-text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.goal-track { position: relative; height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--nt-text) 8%, transparent); }
+.goal-fill { position: absolute; top: 0; bottom: 0; left: 0; border-radius: 3px; background: color-mix(in srgb, var(--c) 55%, var(--nt-surface-container)); }
+.goal.pass .goal-fill, .goal.great .goal-fill { background: var(--c); }
+.goal-tick { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--nt-text-variant); }
+.goal-tick.great { background: var(--nt-text); }
+.goal-note { font-size: 12px; }
+.goalform select.minput { width: 100%; }
+.goalnums { display: flex; gap: 8px; }
+.goalnums[hidden] { display: none; }
+.goalnums input { flex: 1; min-width: 0; }
+
+/* ===== Goal reached (P2) ===== Never recolours a cell: the heat shade stays comparable across months.
+   A weekly goal reached marks the whole row with a faint band; a month reached rings its year tile. */
+.cal > .day.wk-pass, .cal > .day.wk-great { box-shadow: 0 -2px 0 0 color-mix(in srgb, var(--c) 45%, transparent), 0 2px 0 0 color-mix(in srgb, var(--c) 45%, transparent); }
+.cal > .day.wk-great { box-shadow: 0 -2px 0 0 var(--c), 0 2px 0 0 var(--c); }
+.cal > .day.wk-last::after {
+  content: "✓"; position: absolute; top: 1px; right: 4px;
+  font-size: 10px; line-height: 1; color: var(--c);
+}
+.cal > .day.wk-great.wk-last::after { content: "★"; }
+/* today / picked rings share box-shadow: keep them on top of the row band */
+.cal > .day.wk-pass.today, .cal > .day.wk-great.today { box-shadow: inset 0 0 0 2px currentColor, 0 -2px 0 0 var(--c), 0 2px 0 0 var(--c); }
+.cal > .day.wk-pass.picked, .cal > .day.wk-great.picked { box-shadow: 0 0 0 2px currentColor; }
+.month-tile.goal-pass, .month-tile.goal-great { box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--c) 70%, transparent); }
+.month-tile.goal-great { box-shadow: 0 0 0 2px var(--c); }
+.month-tile.current-month.goal-pass, .month-tile.current-month.goal-great { box-shadow: 0 0 0 2px var(--c); }

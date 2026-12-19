@@ -1,4 +1,5 @@
 import type { NtError } from "@nexttodo/plugin";
+import { validGoal, type Goal } from "./goal.ts";
 
 export const PALETTE = ["chart-1", "chart-2", "chart-3", "chart-4", "chart-5"];
 export const colorVar = (c: string) => (c.startsWith("#") ? c : `var(--nt-${c})`);
@@ -6,7 +7,7 @@ export const colorVar = (c: string) => (c.startsWith("#") ? c : `var(--nt-${c})`
 export const KEEP_DAYS = 7;
 const DAY_MS = 86_400_000;
 
-export type Item = { id: string; name: string; color: string; order: number; createdAt: number; deletedAt?: number };
+export type Item = { id: string; name: string; color: string; order: number; createdAt: number; deletedAt?: number; goal?: Goal };
 type Saved = Omit<Item, "id">;
 
 // One key per thing: the same key written on two devices keeps what reached the server last.
@@ -35,9 +36,9 @@ async function get(key: string): Promise<unknown> {
 export async function read() {
   const keys = await nt.storage.keys();
   const items = await Promise.all(
-    keys.filter((k) => k.startsWith("item:")).map(async (k) => {
+    keys.filter((k) => k.startsWith("item:")).map(async (k): Promise<Item | undefined> => {
       const v = (await get(k)) as Saved | undefined;
-      return v && typeof v.name === "string" ? { ...v, color: v.color || PALETTE[0], id: k.slice(5) } : undefined;
+      return v && typeof v.name === "string" ? { ...v, color: v.color || PALETTE[0], goal: validGoal(v.goal), id: k.slice(5) } : undefined;
     }),
   );
   state.items = items.filter((i): i is Item => !!i).sort((a, b) => a.order - b.order || a.createdAt - b.createdAt);
@@ -77,6 +78,7 @@ export async function toggle(id: string, date: string) {
 const save = (i: Item) => {
   const v: Saved = { name: i.name, color: i.color, order: i.order, createdAt: i.createdAt };
   if (i.deletedAt) v.deletedAt = i.deletedAt;
+  if (i.goal && i.goal.mode !== "streak") v.goal = i.goal;
   return nt.storage.set(itemKey(i.id), v);
 };
 
@@ -86,7 +88,7 @@ export async function addItem(name: string, color: string) {
   state.items.push(item);
 }
 
-export async function updateItem(item: Item, change: Partial<Pick<Item, "name" | "color" | "deletedAt">>) {
+export async function updateItem(item: Item, change: Partial<Pick<Item, "name" | "color" | "deletedAt" | "goal">>) {
   const next = { ...item, ...change };
   await save(next);
   Object.assign(item, change);

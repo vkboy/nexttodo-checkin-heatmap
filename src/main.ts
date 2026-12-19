@@ -11,6 +11,8 @@ const TEXT = {
     color: "颜色", customColor: "自定义颜色", sparse: "少", dense: "多", done: "完成",
     empty: "还没有打卡项目", emptySub: "新建一个，开始记录", badName: "名字须为 1 到 20 个字", dup: "已有同名项目",
     tooFast: "操作太快了，请稍后再试", failed: "保存失败", loadFailed: "读取失败，请重试", retry: "重试",
+    goal: "目标", goalStreak: "每日连续（不设目标）", goalWeek: "每周打卡天数", goalMonth: "每月打卡天数", goalPass: "及格天数", goalGreat: "优秀天数（可不填）",
+    badPass: (m: number) => `及格天数须为 1 到 ${m}`, badGreat: (p: number, m: number) => `优秀天数须大于 ${p} 且不超过 ${m}`,
     items: "切换项目", week: ["一", "二", "三", "四", "五", "六", "日"],
   },
   en: {
@@ -19,6 +21,8 @@ const TEXT = {
     color: "Color", customColor: "Custom color", sparse: "Less", dense: "More", done: "Done",
     empty: "No items yet", emptySub: "Create one to start", badName: "A name takes 1 to 20 characters", dup: "An item of that name exists",
     tooFast: "Too fast, try again shortly", failed: "Couldn't save", loadFailed: "Couldn't load. Please retry.", retry: "Retry",
+    goal: "Goal", goalStreak: "Daily streak (no goal)", goalWeek: "Days per week", goalMonth: "Days per month", goalPass: "Pass line", goalGreat: "Great line (optional)",
+    badPass: (m: number) => `The pass line takes 1 to ${m}`, badGreat: (p: number, m: number) => `The great line must be above ${p} and at most ${m}`,
     items: "Switch item", week: ["M", "T", "W", "T", "F", "S", "S"],
   },
 };
@@ -31,7 +35,7 @@ const el = (tag: string, cls = "", text = "") => {
   return e;
 };
 let active: string | null = null;
-let mode: "view" | "add" | "rename" = "view";
+let mode: "view" | "add" | "rename" | "goal" = "view";
 let open = false;
 let loading = false;
 let queued = false;
@@ -82,6 +86,7 @@ function draw() {
     wrap.append(empty, btn(t.add, "tonal", openAdd));
     $("#empty").replaceChildren(wrap);
     for (const id of ["#grid", "#pills", "#densities", "#rate"]) $(id).replaceChildren();
+    $("#goal").hidden = true;
     $("#year-return").hidden = true;
     return;
   }
@@ -117,6 +122,7 @@ const openAdd = () => { mode = "add"; open = true; draw(); };
 const close = () => { mode = "view"; open = false; draw(); };
 const ICONS: Record<string, string> = {
   pencil: '<path d="M4 20h4L19.5 8.5a2.1 2.1 0 0 0-3-3L5 17v3Z"/><path d="M14.5 6.5l3 3"/>',
+  target: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="1"/>',
   trash: '<path d="M4 7h16"/><path d="M9 7V5h6v2"/><path d="M6 7l1 13h10l1-13"/><path d="M10 11v5M14 11v5"/>',
 };
 const icon = (name: string, text: string, click: () => void, danger = false) => {
@@ -196,12 +202,57 @@ function inkOn(css: string) {
   return onDark >= onLight ? "#12141a" : "#ffffff";
 }
 
+/** Goal editor inside the item menu: mode, pass line, optional great line. */
+function goalForm(item: Item) {
+  const t = say(), g = item.goal?.mode === "frequency" ? item.goal : undefined;
+  const form = el("div", "mfield goalform");
+  const kind = document.createElement("select");
+  kind.className = "minput";
+  kind.setAttribute("aria-label", t.goal);
+  for (const [v, txt] of [["streak", t.goalStreak], ["week", t.goalWeek], ["month", t.goalMonth]] as const) {
+    const o = document.createElement("option");
+    o.value = v; o.textContent = txt; kind.append(o);
+  }
+  kind.value = g ? g.period : "streak";
+  const num = (label: string, v?: number) => {
+    const i = document.createElement("input");
+    i.type = "number"; i.inputMode = "numeric"; i.min = "1"; i.className = "minput";
+    i.placeholder = label; i.setAttribute("aria-label", label);
+    if (v) i.value = String(v);
+    return i;
+  };
+  const pass = num(t.goalPass, g?.pass), great = num(t.goalGreat, g?.great);
+  const nums = el("div", "goalnums");
+  nums.append(pass, great);
+  const sync = () => { nums.hidden = kind.value === "streak"; pass.max = great.max = kind.value === "week" ? "7" : "31"; };
+  kind.addEventListener("change", sync);
+  sync();
+  const commit = () => {
+    if (kind.value === "streak") { mode = "view"; open = false; void run(updateItem(item, { goal: undefined })); return; }
+    const per = kind.value === "week" ? "week" : "month", max = per === "week" ? 7 : 31;
+    const p = Number(pass.value), gr = great.value.trim() ? Number(great.value) : undefined;
+    if (!Number.isInteger(p) || p < 1 || p > max) return nt.ui.toast(t.badPass(max));
+    if (gr !== undefined && (!Number.isInteger(gr) || gr <= p || gr > max)) return nt.ui.toast(t.badGreat(p, max));
+    mode = "view"; open = false;
+    void run(updateItem(item, { goal: { mode: "frequency", period: per, pass: p, ...(gr ? { great: gr } : {}) } }));
+  };
+  for (const i of [pass, great]) i.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.isComposing) commit();
+    if (e.key === "Escape") close();
+  });
+  const row = el("div", "mrow");
+  row.append(btn(t.done, "tonal", commit), btn(t.cancel, "text", close));
+  form.append(el("div", "mlabel", t.goal), kind, nums, row);
+  return form;
+}
+
 function drawMenu(item: Item | undefined, items: Item[]) {
   const t = say(), box = $("#menu");
   box.hidden = !open;
   if (!open) { box.replaceChildren(); return; }
   if (item) box.style.setProperty("--c", colorVar(item.color));
-  if (mode === "rename" && !item) mode = "view";
+  if ((mode === "rename" || mode === "goal") && !item) mode = "view";
+  if (mode === "goal") { box.replaceChildren(goalForm(item!)); return; }
   if (mode !== "view") {
     const adding = mode === "add", field = el("div", "mfield");
     const input = document.createElement("input");
@@ -243,7 +294,7 @@ function drawMenu(item: Item | undefined, items: Item[]) {
     parts.push(el("div", "msep"), el("div", "mlabel", t.color));
     const row = el("div", "mrow colors"), tools = el("div", "tools");
     row.append(swatches(item.color, (c) => void run(updateItem(item, { color: c }))));
-    tools.append(icon("pencil", t.rename, () => { mode = "rename"; draw(); }), icon("trash", t.removeItem, async () => {
+    tools.append(icon("target", t.goal, () => { mode = "goal"; draw(); }), icon("pencil", t.rename, () => { mode = "rename"; draw(); }), icon("trash", t.removeItem, async () => {
       if (!(await nt.ui.confirm(t.removeAsk(item.name)))) return;
       active = null; close(); void run(removeItem(item));
     }, true));
