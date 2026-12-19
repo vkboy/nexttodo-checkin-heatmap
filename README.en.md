@@ -28,6 +28,17 @@ The item name at the top left is a button; it opens the management menu: switch 
 
 ![Desktop: the item menu open, with the item list, colors, rename and delete](docs/desktop-menu.jpg)
 
+### Year view and check-in goals
+
+The year view shows the whole year at a glance — a month that reached its goal gets an outline, a great month an extra star. Tap a month to enlarge it.
+
+![Phone: year view, dark theme, November and December outlined as reached](docs/phone-year.png)
+
+Once an item has a goal, a progress bar sits above the calendar: how many days this period, how many to go, and whether the pace is ahead or a little behind.
+
+![Phone: goal progress bar and pace hint in the week view, dark theme](docs/phone-goal.png)
+
+
 ### Phone
 
 The layout is the same on a phone — still seven to a row; cells are a little taller on touch screens so they are easier to hit.
